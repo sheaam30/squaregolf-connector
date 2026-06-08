@@ -18,11 +18,13 @@ func (g *Integration) convertToGSProShotFormat(ballMetrics core.BallMetrics, inc
 		APIversion: "1",
 		ShotNumber: g.lastShotNumber,
 		ShotDataOptions: ShotOptions{
-			ContainsBallData: true,
-			ContainsClubData: false,
+			ContainsBallData:          true,
+			ContainsClubData:          false,
+			LaunchMonitorIsReady:      true,
+			LaunchMonitorBallDetected: true,
 		},
 		BallData: &BallData{
-			Speed:     ballMetrics.BallSpeedMPS * 2.23694, // Convert m/s to mph
+			Speed:     ballMetrics.BallSpeedMPS * 2.23694,
 			SpinAxis:  ballMetrics.SpinAxis * -1,
 			TotalSpin: ballMetrics.TotalspinRPM,
 			BackSpin:  ballMetrics.BackspinRPM,
@@ -30,7 +32,6 @@ func (g *Integration) convertToGSProShotFormat(ballMetrics core.BallMetrics, inc
 			HLA:       ballMetrics.HorizontalAngle,
 			VLA:       ballMetrics.VerticalAngle,
 		},
-		ClubData: &ClubData{}, // Empty club data
 	}
 }
 

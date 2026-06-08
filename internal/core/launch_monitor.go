@@ -668,7 +668,8 @@ func (lm *LaunchMonitor) ReadBatteryLevel() (int, error) {
 
 // ActivateBallDetection activates ball detection mode
 func (lm *LaunchMonitor) ActivateBallDetection() error {
-	if lm.bluetoothClient == nil || !lm.bluetoothClient.IsConnected() {
+	connected := lm.bluetoothClient != nil && lm.bluetoothClient.IsConnected()
+	if !connected {
 		return fmt.Errorf("not connected to device")
 	}
 

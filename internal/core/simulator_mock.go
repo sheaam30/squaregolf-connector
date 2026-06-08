@@ -475,32 +475,36 @@ func (s *SimulatorBluetoothClient) handleCommandData(data []byte) {
 		return
 	}
 
-	if len(data) > 1 && data[0] == 0x11 && data[1] == 0x81 {
-		log.Println("Simulator: Received command to activate ball detection")
+	if len(data) > 3 && data[0] == 0x11 && data[1] == 0x81 {
+		mode := DetectBallMode(data[3] & 0x0F)
 
-		// Update device state under lock
+		// Cancel any existing simulation under lock
 		s.lock.Lock()
-		// Cancel any existing ball detection simulation
 		if s.ballDetectionCancel != nil {
 			s.ballDetectionCancel()
 			s.ballDetectionCancel = nil
 		}
-
-		// Set device state to ball detection
-		s.deviceState = DeviceStateBallDetection
-		// Reset ball state to none when entering ball detection mode
 		s.ballState = BallStateNone
 		s.lock.Unlock()
 
-		// Create a new context with cancellation for this simulation
 		ctx, cancel := context.WithCancel(context.Background())
-
 		s.lock.Lock()
 		s.ballDetectionCancel = cancel
 		s.lock.Unlock()
 
-		// Start ball detection in a separate goroutine to avoid blocking
-		go s.simulateBallDetection(ctx)
+		if mode == ActivateAlignmentMode {
+			log.Println("Simulator: Received command to activate alignment mode")
+			s.lock.Lock()
+			s.deviceState = DeviceStateIdle
+			s.lock.Unlock()
+			go s.simulateAlignment(ctx)
+		} else {
+			log.Println("Simulator: Received command to activate ball detection")
+			s.lock.Lock()
+			s.deviceState = DeviceStateBallDetection
+			s.lock.Unlock()
+			go s.simulateBallDetection(ctx)
+		}
 	}
 }
 
@@ -643,6 +647,53 @@ func (s *SimulatorBluetoothClient) simulateBallDetection(ctx context.Context) {
 		case <-time.After(2 * time.Second):
 			// Continue with simulation
 		}
+	}
+}
+
+// simulateAlignment sends 11 04 alignment angle notifications until cancelled.
+// The real device streams these continuously while in alignment mode.
+func (s *SimulatorBluetoothClient) simulateAlignment(ctx context.Context) {
+	defer func() {
+		s.lock.Lock()
+		if s.ballDetectionCancel != nil {
+			s.ballDetectionCancel = nil
+		}
+		s.lock.Unlock()
+	}()
+
+	handler := s.notifyHandlers[NotificationCharUUID]
+	seq := byte(0)
+
+	// Sweep the angle back and forth to simulate the user rotating the club
+	angles := []int16{0, 50, 100, 150, 100, 50, 0, -50, -100, -150, -100, -50}
+	i := 0
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(200 * time.Millisecond):
+		}
+
+		if handler == nil {
+			handler = s.notifyHandlers[NotificationCharUUID]
+			continue
+		}
+
+		angle := angles[i%len(angles)]
+		i++
+
+		// Format: 11 04 {seq} {status=01} 00 {angle_int16_LE}
+		pkt := []byte{
+			0x11, 0x04,
+			seq,
+			0x01, // status
+			0x00,
+			byte(angle & 0xFF),
+			byte((angle >> 8) & 0xFF),
+		}
+		seq++
+		handler(pkt)
 	}
 }
 

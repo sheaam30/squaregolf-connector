@@ -71,8 +71,14 @@ func (g *Integration) SetError(err error) {
 }
 
 func (g *Integration) OnConnected() {
+	log.Printf("[GSPro] OnConnected called")
 	g.shotNumber = 0
 	g.lastShotNumber = 0
+	if err := g.launchMonitor.ActivateBallDetection(); err != nil {
+		log.Printf("[GSPro] Device not ready on connect, will activate when device connects: %v", err)
+	}
+	// Ball may already be placed — send current state since onBallReadyChanged only fires on changes
+	g.sendBallReadyStatus(g.stateManager.GetBallReady())
 }
 
 func (g *Integration) OnDisconnected() {
@@ -98,8 +104,10 @@ func (g *Integration) ProcessMessage(rawMessage string) {
 		g.handleGSProReadyMessage()
 	case "Ball Data received":
 		log.Printf("Received ball data confirmation from GSPro")
+		g.handleGSProReadyMessage()
 	case "Club & Ball Data received":
 		log.Printf("Received club and ball data confirmation from GSPro")
+		g.handleGSProReadyMessage()
 	default:
 		log.Printf("Unknown GSPro message type: %s", baseMsg.Message)
 	}
